@@ -20,17 +20,16 @@ function extractRichText(richTextArr: any[]): RichText[] {
 async function _getPortfolioItems(section?: SectionType): Promise<PortfolioItem[]> {
   const databaseId = process.env.NOTION_DATABASE_ID!;
 
-  const filter = section
-    ? { property: 'Section', select: { equals: section } }
-    : undefined;
-
-  const response = await notionClient.databases.query({
-    database_id: databaseId,
-    filter: filter as any,
-    sorts: [{ property: 'Order', direction: 'ascending' }],
+  const response = await notionClient.search({
+    filter: { property: 'object', value: 'page' },
+    sort: { direction: 'ascending', timestamp: 'last_edited_time' },
   });
 
-  return response.results
+  const pages = response.results.filter(
+    (page: any) => page.parent?.database_id?.replace(/-/g, '') === databaseId.replace(/-/g, '')
+  );
+
+  const items: PortfolioItem[] = pages
     .filter((page: any) => page.properties?.Visible?.checkbox === true)
     .map((page: any) => ({
       id: page.id,
@@ -42,6 +41,9 @@ async function _getPortfolioItems(section?: SectionType): Promise<PortfolioItem[
       period: page.properties?.Period?.rich_text?.[0]?.plain_text ?? '',
       url: page.properties?.URL?.url ?? null,
     }));
+
+  const filtered = section ? items.filter((i) => i.section === section) : items;
+  return filtered.sort((a, b) => a.order - b.order);
 }
 
 async function _getPortfolioDetail(pageId: string): Promise<NotionBlock[]> {
